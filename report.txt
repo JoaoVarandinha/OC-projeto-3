@@ -1,8 +1,8 @@
 Use N = 8. Copy both whole-program counters at exit.
 Program               Forwarding     Instructions     Cycles
-baseline               off
-baseline               on
-reordered              on
+baseline               off            79               159
+baseline               on             79               111
+reordered              on             79               103
 optimised              on
 GCC -O0                on
 GCC -O2                on
@@ -10,8 +10,43 @@ GCC -O3                on
 challenge              on
 
 Q1. Forwarding experiment (1 mark):
+Only the cycle count changes. Both runs retire 79 instructions, which makes
+sense: the code and N are the same, so the processor does exactly the same
+work. What changes is how long it has to wait. Without forwarding the run
+takes 159 cycles; with forwarding it takes 111, so 48 cycles fewer.
+Without forwarding, an instruction that needs a result from the instruction
+just before it has to wait in ID until that result is written back to the
+register file, which costs 2 bubbles. Our loop hits this three times per
+iteration: mul waits for t1 from lw, add waits for t0 from mul, and bne
+waits for a2 from addi. Outside the loop the same thing happens inside each
+la (auipc followed by addi on the same register) and between la t0 and the
+sw that uses t0.
+With forwarding, the result is sent straight from the EX/MEM or MEM/WB
+registers to the ALU, so most of these waits disappear. The one that stays
+is lw t1 -> mul: the loaded value is only available at the end of MEM, so
+there is still 1 bubble per iteration.
+The numbers add up: we save 1 + 2 + 2 = 5 cycles per iteration, which is
+40 over 8 iterations, plus 6 for the three la pairs and 2 for la t0 -> sw.
+That gives 48, exactly the difference we measured. The CPI goes from 2.01
+to 1.41.
 
 Q2. Reordering experiment (1 mark):
+We moved a single instruction, "addi a0,a0,4", from after "add a3,a3,t0"
+up to the slot between "lw t1,0(a1)" and "mul t0,t0,t1".
+This is safe because the only instruction in the loop that reads a0 is
+"lw t0,0(a0)", and it still runs before the addi, so it loads the right
+element. The addi does not touch t0, t1 or a3, so mul and add still get
+the same operands, and the next iteration still sees a0 moved forward by 4.
+The branch stays at the end, and the result is unchanged
+(a0 = 0xfffffffe = -2 for N = 8).
+Before the change, mul came right after "lw t1" and needed t1 immediately,
+so the hazard unit had to insert a bubble on every iteration (forwarding
+cannot fix a load-use hazard). Now the addi, which does not depend on the
+load, fills that gap, and by the time mul reaches EX the value of t1 can be
+forwarded from MEM/WB without stalling.
+The number of instructions stays at 79, since we only changed their order.
+The cycles drop by 1 per iteration, 8 in total: from 111 to 103, with the
+CPI going from 1.41 to 1.30.
 
 Q3. Unroll factor and remainder (1 mark):
 
