@@ -3,7 +3,7 @@ Program               Forwarding     Instructions     Cycles
 baseline               off            79               159
 baseline               on             79               111
 reordered              on             79               103
-optimised              on
+optimised              on             66               80
 GCC -O0                on
 GCC -O2                on
 GCC -O3                on
