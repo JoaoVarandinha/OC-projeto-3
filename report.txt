@@ -49,6 +49,41 @@ The cycles drop by 1 per iteration, 8 in total: from 111 to 103, with the
 CPI going from 1.41 to 1.30.
 
 Q3. Unroll factor and remainder (1 mark):
+We chose an unroll factor of 4, computing four q[i] * k[i] products
+per iteration of the main loop. Compared to reordered.s (79
+instructions, 103 cycles at N = 8) and our earlier factor-3 version
+(66 instructions, 80 cycles at N = 8), unrolling by 4 cuts the N = 8
+run to 58 instructions and 74 cycles (CPI = 1.28), with only 5
+branches/jumps executed inside kernel.
+
+Each main-loop iteration has 4 instructions of fixed loop overhead, so
+factor 4 lowers the cost to 20 instructions per 4 elements (5.00
+instrs/el, 0.25 branches/el) versus 16/3 (5.33 instrs/el, 0.33
+branches/el) for factor 3. Factor 4 also handles N = 8, 32, and 64
+with no remainder iterations at all. Testing intermediate lengths
+showed the expected trade-off: factor 3 was faster on small
+non-multiples like N = 6 and N = 7 because it avoids factor 4's extra
+remainder dispatch overhead, while factor 4 pulled ahead again at
+N = 11 and stays faster for larger N.
+
+Because we compute pairs of products in parallel to hide load-use
+latency, we keep q[i] and k[i] for the two concurrent pairs in
+separate temporaries:
+- t0/t1 for the first pair;
+- t2/t3 for the second pair;
+which are then reused for the third and fourth pairs inside the same
+iteration. The running sum stays in a3, and t6 holds the loop
+threshold (4), reused for 1 only after leaving the main loop so no
+extra register is needed.
+
+On entry, "beq a2,zero,done" returns 0 immediately for N = 0. If
+N >= 4, "bge a2,t6,loop" enters the main loop and processes 4 elements
+per iteration until a2 < 4. Any remaining elements (1, 2, or 3),
+whether entered directly from N < 4 or after leaving the main loop,
+are handled by two unrolled tail blocks: "remainder_2" processes 2
+elements (falling through to "remainder_1" for remainder 3), and
+"remainder_1" processes the final 1 element before reaching "done".
+Every element is read exactly once for all N from 0 to 64.
 
 Q4a. Explain the three GCC levels using your assembly and measurements (1 mark).
 Source consulted (link):
