@@ -18,8 +18,8 @@ kernel:
     beq a2,zero,done
     li t6,4
     bge a2,t6,loop
-    li t5,1
-    beq a2,t5,remainder_1
+    li t6,1
+    beq a2,t6,remainder_1
     j remainder_2
 
 loop:
